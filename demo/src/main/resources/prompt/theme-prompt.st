@@ -1,0 +1,1 @@
+make a quicky joke with {theme} theme, with 2 characters doing {action} named {character_one} and {character_two}.

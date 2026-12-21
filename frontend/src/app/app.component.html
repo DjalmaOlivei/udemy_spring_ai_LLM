@@ -1,0 +1,336 @@
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">
+      <h1>LMChat Frontend</h1>
+      <p>Cliente Angular em container Docker consumindo a API Spring AI</p>
+    </div>
+    <div class="proxy-badge" title="Proxy reverso Nginx configurado para o serviço ativo">
+      <span class="dot" aria-hidden="true"></span>
+      <span>{{ activeProxyLabel() }}</span>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Navegação de endpoints">
+    <button
+      id="tab-stream"
+      type="button"
+      role="tab"
+      class="tab-btn"
+      [class.active]="activeTab() === 'stream'"
+      [attr.aria-selected]="activeTab() === 'stream'"
+      aria-controls="panel-stream"
+      (click)="activeTab.set('stream')"
+    >
+      Consultor Stream (SSE)
+    </button>
+    <button
+      id="tab-jokes"
+      type="button"
+      role="tab"
+      class="tab-btn"
+      [class.active]="activeTab() === 'jokes'"
+      [attr.aria-selected]="activeTab() === 'jokes'"
+      aria-controls="panel-jokes"
+      (click)="activeTab.set('jokes')"
+    >
+      Gerador de Piadas (/massageGm)
+    </button>
+    <button
+      id="tab-database"
+      type="button"
+      role="tab"
+      class="tab-btn"
+      [class.active]="activeTab() === 'database'"
+      [attr.aria-selected]="activeTab() === 'database'"
+      aria-controls="panel-database"
+      (click)="activeTab.set('database')"
+    >
+      Banco de Dados (savejoke)
+    </button>
+  </nav>
+
+  @if (activeTab() === 'stream') {
+    <section
+      id="panel-stream"
+      class="card"
+      role="tabpanel"
+      aria-labelledby="tab-stream"
+    >
+      <div class="card-header">
+        <div>
+          <h2 id="stream-heading">Consultor de Piadas em Tempo Real</h2>
+          <p style="margin: 0.25rem 0 0; color: var(--text-muted); font-size: 0.9rem;">
+            Consome o fluxo contínuo <code>Flux&lt;String&gt;</code> via <code>text/event-stream</code>.
+          </p>
+        </div>
+        <span class="endpoint-tag">GET /jokeConsulting/consult</span>
+      </div>
+
+      <form (ngSubmit)="startStream()">
+        <div class="field">
+          <label for="stream-message">Mensagem / Piada para avaliação</label>
+          <textarea
+            id="stream-message"
+            name="streamPrompt"
+            rows="3"
+            [(ngModel)]="streamPrompt"
+            placeholder="Digite uma piada ou peça uma dica ao consultor..."
+            required
+          ></textarea>
+        </div>
+
+        <div class="chips" aria-label="Sugestões rápidas">
+          @for (item of streamSuggestions; track item) {
+            <button type="button" class="chip" (click)="useSuggestion(item)">
+              {{ item | slice: 0:54 }}{{ item.length > 54 ? '...' : '' }}
+            </button>
+          }
+        </div>
+
+        <div class="actions">
+          <button
+            type="submit"
+            class="btn btn-primary"
+            [disabled]="isStreaming() || !streamPrompt.trim()"
+          >
+            {{ isStreaming() ? 'Transmitindo...' : 'Iniciar Stream' }}
+          </button>
+
+          <button
+            type="button"
+            class="btn btn-danger"
+            [disabled]="!isStreaming()"
+            (click)="stopStream()"
+          >
+            Parar Stream
+          </button>
+
+          <button type="button" class="btn btn-secondary" (click)="clearStream()">
+            Limpar
+          </button>
+
+          <button
+            type="button"
+            class="btn btn-secondary"
+            (click)="showEventLog.set(!showEventLog())"
+          >
+            {{ showEventLog() ? 'Ocultar Log SSE' : 'Ver Log SSE (' + streamLogs().length + ')' }}
+          </button>
+        </div>
+      </form>
+
+      <div class="stream-meta">
+        <span class="status-pill" [ngClass]="streamStatus()">
+          {{ streamStatusLabel() }}
+        </span>
+        <span style="color: var(--text-muted); font-family: var(--font-mono); font-size: 0.8rem;">
+          chunks: {{ streamChunkCount() }} | chars: {{ streamOutput().length }} | tempo:
+          {{ streamDurationMs() }} ms
+        </span>
+      </div>
+
+      <div class="output-box" aria-live="polite" aria-label="Resposta em streaming">
+        @if (streamOutput()) {
+          <span>{{ streamOutput() }}</span>
+        } @else {
+          <span style="color: var(--text-muted);">
+            A resposta do consultor aparecerá aqui token a token assim que o stream iniciar.
+          </span>
+        }
+        @if (isStreaming()) {
+          <span class="cursor" aria-hidden="true"></span>
+        }
+      </div>
+
+      @if (streamError()) {
+        <div class="alert-error" role="alert">{{ streamError() }}</div>
+      }
+
+      @if (showEventLog()) {
+        <div class="event-log" aria-label="Log de frames SSE recebidos">
+          @if (streamLogs().length === 0) {
+            <div class="event-row">Nenhum frame SSE recebido ainda.</div>
+          } @else {
+            @for (entry of streamLogs(); track entry.id) {
+              <div class="event-row">
+                #{{ entry.id }} [{{ entry.timestamp }}] &#8594; {{ entry.rawFrame }}
+              </div>
+            }
+          }
+        </div>
+      }
+    </section>
+  } @else if (activeTab() === 'jokes') {
+    <section
+      id="panel-jokes"
+      class="card"
+      role="tabpanel"
+      aria-labelledby="tab-jokes"
+    >
+      <div class="card-header">
+        <div>
+          <h2 id="jokes-heading">Endpoints de Piadas (MassageGmController)</h2>
+          <p style="margin: 0.25rem 0 0; color: var(--text-muted); font-size: 0.9rem;">
+            Respostas HTML são sanitizadas no cliente antes da renderização.
+          </p>
+        </div>
+        <span class="endpoint-tag">{{ currentEndpointRoute() }}</span>
+      </div>
+
+      <div class="endpoint-pills" role="tablist" aria-label="Endpoints de piadas">
+        @for (ep of jokeEndpoints; track ep.id) {
+          <button
+            type="button"
+            class="pill"
+            [class.active]="selectedEndpoint() === ep.id"
+            (click)="selectJokeEndpoint(ep.id)"
+          >
+            {{ ep.label }}
+          </button>
+        }
+      </div>
+
+      <form (ngSubmit)="submitJokeRequest()">
+        @switch (selectedEndpoint()) {
+          @case ('simple_joke') {
+            <div class="field">
+              <label for="simple-msg">Tema (<code>message</code>)</label>
+              <input id="simple-msg" name="jokeMessage" [(ngModel)]="jokeMessage" required />
+            </div>
+          }
+          @case ('tehe_joke') {
+            <div class="field">
+              <label for="tehe-msg">Tema (<code>message</code>) — termina com "!!! tehe"</label>
+              <input id="tehe-msg" name="jokeMessage" [(ngModel)]="jokeMessage" required />
+            </div>
+          }
+          @case ('feedback_joke') {
+            <div class="field">
+              <label for="prev-msg">Tema anterior (<code>previousMessage</code>)</label>
+              <input id="prev-msg" name="previousMessage" [(ngModel)]="previousMessage" required />
+            </div>
+            <div class="field">
+              <label for="prev-ans">Resposta anterior (<code>previousAnswer</code>)</label>
+              <textarea
+                id="prev-ans"
+                name="previousAnswer"
+                rows="3"
+                [(ngModel)]="previousAnswer"
+                placeholder="Cole a piada anterior ou gere uma em Simple Joke e clique em 'Usar no Feedback'"
+                required
+              ></textarea>
+            </div>
+            <div class="field">
+              <label for="fb-text">Feedback de melhoria (<code>feedback</code>)</label>
+              <input id="fb-text" name="feedbackText" [(ngModel)]="feedbackText" required />
+            </div>
+          }
+          @case ('story_joke') {
+            <div class="grid-2">
+              <div class="field">
+                <label for="story-who">Quem (<code>who</code>)</label>
+                <input id="story-who" name="storyWho" [(ngModel)]="storyWho" required />
+              </div>
+              <div class="field">
+                <label for="story-goto">Indo para onde (<code>goTo</code>)</label>
+                <input id="story-goto" name="storyGoTo" [(ngModel)]="storyGoTo" required />
+              </div>
+            </div>
+          }
+          @case ('theme_joke') {
+            <div class="grid-2">
+              <div class="field">
+                <label for="theme-name">Tema (<code>theme</code>)</label>
+                <input id="theme-name" name="themeName" [(ngModel)]="themeName" required />
+              </div>
+              <div class="field">
+                <label for="theme-action">Ação (<code>action</code>)</label>
+                <input id="theme-action" name="themeAction" [(ngModel)]="themeAction" required />
+              </div>
+              <div class="field">
+                <label for="theme-char1">Personagem 1 (<code>charOne</code>)</label>
+                <input id="theme-char1" name="themeCharOne" [(ngModel)]="themeCharOne" required />
+              </div>
+              <div class="field">
+                <label for="theme-char2">Personagem 2 (<code>charTwo</code>)</label>
+                <input id="theme-char2" name="themeCharTwo" [(ngModel)]="themeCharTwo" required />
+              </div>
+            </div>
+          }
+          @case ('rated_joke') {
+            <div class="field">
+              <label for="rated-inst">Instruções (<code>instructions</code>)</label>
+              <textarea
+                id="rated-inst"
+                name="ratedInstructions"
+                rows="3"
+                [(ngModel)]="ratedInstructions"
+                required
+              ></textarea>
+            </div>
+          }
+        }
+
+        <div class="actions">
+          <button type="submit" class="btn btn-primary" [disabled]="jokeLoading()">
+            {{ jokeLoading() ? 'Consultando back-end...' : 'Enviar Requisição' }}
+          </button>
+
+          @if (hasJokeResult()) {
+            <button
+              type="button"
+              class="btn btn-secondary"
+              (click)="showRawHtml.set(!showRawHtml())"
+            >
+              {{ showRawHtml() ? 'Ocultar HTML Bruto' : 'Ver HTML Bruto' }}
+            </button>
+
+            @if (selectedEndpoint() !== 'feedback_joke') {
+              <button
+                type="button"
+                class="btn btn-secondary"
+                (click)="sendLastJokeToFeedback()"
+              >
+                Usar no Feedback
+              </button>
+            }
+          }
+        </div>
+      </form>
+
+      @if (jokeError()) {
+        <div class="alert-error" role="alert">{{ jokeError() }}</div>
+      }
+
+      @if (ratedJokeResult(); as joke) {
+        <div class="rated-card">
+          @if (joke.title || joke.rating) {
+            <div class="rated-header">
+              @if (joke.title) {
+                <h3 style="margin: 0;">{{ joke.title }}</h3>
+              }
+              @if (joke.rating) {
+                <span class="rating-badge">{{ joke.rating }}</span>
+              }
+            </div>
+          }
+          <app-safe-html-viewer [html]="joke.content" />
+          @if (showRawHtml()) {
+            <pre class="raw-code">{{ joke.content }}</pre>
+          }
+        </div>
+      }
+
+      @if (jokeHtmlResult()) {
+        <div class="rated-card">
+          <app-safe-html-viewer [html]="jokeHtmlResult()" />
+          @if (showRawHtml()) {
+            <pre class="raw-code">{{ jokeHtmlResult() }}</pre>
+          }
+        </div>
+      }
+    </section>
+  } @else {
+    <app-saved-jokes-tab />
+  }
+</div>
