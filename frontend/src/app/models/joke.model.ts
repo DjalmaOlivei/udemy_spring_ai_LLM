@@ -22,7 +22,19 @@ export interface SavedJokeSlice {
   empty?: boolean;
 }
 
-export type AppTabId = 'stream' | 'jokes' | 'database';
+export type AppTabId = 'stream' | 'jokes' | 'database' | 'chatbot';
+
+export interface ChatRequest {
+  sessionId: string;
+  message: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: string;
+  content: string;
+  timestamp: string;
+}
 
 export type StreamStatus =
   | 'idle'

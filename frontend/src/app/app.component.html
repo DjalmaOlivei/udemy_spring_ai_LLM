@@ -47,6 +47,18 @@
     >
       Banco de Dados (savejoke)
     </button>
+    <button
+      id="tab-chatbot"
+      type="button"
+      role="tab"
+      class="tab-btn"
+      [class.active]="activeTab() === 'chatbot'"
+      [attr.aria-selected]="activeTab() === 'chatbot'"
+      aria-controls="panel-chatbot"
+      (click)="activeTab.set('chatbot')"
+    >
+      Chatbot (Memória)
+    </button>
   </nav>
 
   @if (activeTab() === 'stream') {
@@ -330,7 +342,9 @@
         </div>
       }
     </section>
-  } @else {
+  } @else if (activeTab() === 'database') {
     <app-saved-jokes-tab />
+  } @else {
+    <app-chatbot-tab />
   }
 </div>

@@ -1,7 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, NgZone, inject } from '@angular/core';
-import { Observable } from 'rxjs';
-import { Joke, SavedJokeSlice } from '../models/joke.model';
+import { Observable, timeout } from 'rxjs';
+import { ChatMessage, Joke, SavedJokeSlice } from '../models/joke.model';
 
 export interface StreamHandlers {
   onChunk: (chunk: string, rawFrame: string) => void;
@@ -15,6 +15,7 @@ export class LmchatApiService {
   private readonly ngZone = inject(NgZone);
   private readonly apiBase = '/api';
   private readonly savejokeApiBase = '/savejoke-api';
+  private readonly chatbotApiBase = '/chatbot-api';
 
   /**
    * Consome o endpoint SSE GET /jokeConsulting/consult?message=... via fetch + ReadableStream.
@@ -196,5 +197,32 @@ export class LmchatApiService {
 
   clearSavedJokes(): Observable<void> {
     return this.http.delete<void>(`${this.savejokeApiBase}/jokes/clear-data-base`);
+  }
+
+  private readonly chatbotRequestTimeoutMs = 300_000;
+
+  sendChatMessage(sessionId: string, message: string): Observable<string> {
+    return this.http
+      .post(
+        `${this.chatbotApiBase}/chat/sendmessage`,
+        { sessionId, message },
+        { responseType: 'text' }
+      )
+      .pipe(timeout(this.chatbotRequestTimeoutMs));
+  }
+
+  listChatSessions(): Observable<string[]> {
+    return this.http.get<string[]>(`${this.chatbotApiBase}/chat/sessoes`);
+  }
+
+  getChatMessages(sessionId: string): Observable<ChatMessage[]> {
+    return this.http.get<ChatMessage[]>(
+      `${this.chatbotApiBase}/chat/sessoes/${encodeURIComponent(sessionId)}/mensagens`
+    );
+  }
+
+  deleteChatSession(id: string): Observable<boolean> {
+    const params = new HttpParams().set('id', id);
+    return this.http.delete<boolean>(`${this.chatbotApiBase}/chat/delete`, { params });
   }
 }

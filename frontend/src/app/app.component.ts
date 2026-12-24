@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
+import { ChatbotTabComponent } from './components/chatbot-tab.component';
 import { SafeHtmlViewerComponent } from './components/safe-html-viewer.component';
 import { SavedJokesTabComponent } from './components/saved-jokes-tab.component';
 import {
@@ -22,7 +23,13 @@ interface JokeEndpointOption {
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, FormsModule, SafeHtmlViewerComponent, SavedJokesTabComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    SafeHtmlViewerComponent,
+    SavedJokesTabComponent,
+    ChatbotTabComponent
+  ],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css'
 })
@@ -32,11 +39,16 @@ export class AppComponent implements OnDestroy {
   private streamStartedAt = 0;
 
   readonly activeTab = signal<AppTabId>('stream');
-  readonly activeProxyLabel = computed(() =>
-    this.activeTab() === 'database'
-      ? '/savejoke-api \u2192 host.docker.internal:8081'
-      : '/api \u2192 host.docker.internal:8080'
-  );
+  readonly activeProxyLabel = computed(() => {
+    switch (this.activeTab()) {
+      case 'database':
+        return '/savejoke-api \u2192 host.docker.internal:8081';
+      case 'chatbot':
+        return '/chatbot-api \u2192 host.docker.internal:8083';
+      default:
+        return '/api \u2192 host.docker.internal:8080';
+    }
+  });
 
   // --- Estado do endpoint de Stream (/jokeConsulting/consult) ---
   streamPrompt =

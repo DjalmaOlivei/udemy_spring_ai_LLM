@@ -1,8 +1,14 @@
+name: lmchat
+
 services:
   frontend:
+    image: ${FRONTEND_IMAGE:-lmchat/frontend:local}
     build:
       context: ./frontend
       dockerfile: Dockerfile
+    # Use an existing local image by default. Rebuild it explicitly with
+    # `docker compose up -d --build frontend`.
+    pull_policy: never
     container_name: lmchat-frontend
     ports:
       - "4200:80"
@@ -30,41 +36,17 @@ services:
       retries: 5
     restart: unless-stopped
 
-  mongodb:
-    image: mongo:7
-    container_name: lmchat-mongodb
-    ports:
-      - "27017:27017"
-    environment:
-      MONGO_INITDB_ROOT_USERNAME: lmchat
-      MONGO_INITDB_ROOT_PASSWORD: lmchat
-      MONGO_INITDB_DATABASE: lmchat
-    volumes:
-      - mongodb-data:/data/db
-    healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "mongosh --quiet --username $$MONGO_INITDB_ROOT_USERNAME --password $$MONGO_INITDB_ROOT_PASSWORD --authenticationDatabase admin --eval 'db.runCommand({ ping: 1 }).ok' | grep -q 1",
-        ]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    restart: unless-stopped
-
   mysql:
     image: mysql:9.7
     container_name: mysql-db
     restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: savejoke
-      MYSQL_DATABASE: savejoke
-      MYSQL_USER: savejoke
-      MYSQL_PASSWORD: savejoke
     ports:
       - "3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
+      - ./mysql/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: [
         "CMD-SHELL", 
@@ -76,5 +58,4 @@ services:
 
 volumes:
   rabbitmq-data:
-  mongodb-data:
   mysql_data:
